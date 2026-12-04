@@ -1,0 +1,56 @@
+apiVersion: v1
+items:
+- apiVersion: cert-manager.io/v1alpha2
+  kind: Certificate
+  metadata:
+    name: post-quantum
+    namespace: sandbox
+  spec:
+    dnsNames:
+    - example.com
+    issuerRef:
+      group: cert-manager.io
+      kind: Issuer
+      name: ngts-workspace
+    keyAlgorithm: MLDSA
+    keySize: 87
+    privateKey: {}
+    secretName: post-quantum-tls
+  status: {}
+- apiVersion: cert-manager.io/v1alpha2
+  kind: Issuer
+  metadata:
+    name: ngts-workspace
+    namespace: sandbox
+  spec:
+    venafi:
+      ngts:
+        credentialsRef:
+          name: ngts-credentials
+        tsgID: "1234567890"
+        workspaceID: "1001"
+      zone: Default
+  status: {}
+- apiVersion: cert-manager.io/v1alpha2
+  kind: ClusterIssuer
+  metadata:
+    name: acme-dns01
+  spec:
+    acme:
+      preferredChain: ""
+      privateKeySecretRef:
+        name: acme-account-key
+      renewalInformationSource: None
+      server: https://acme.example.com/directory
+      solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              key: api-token
+              name: cloudflare-api-token
+          nameservers:
+          - 1.1.1.1:53
+          - https://dns.example.com/dns-query
+  status: {}
+kind: List
+metadata: {}

@@ -1921,6 +1921,7 @@ func autoConvert_v1alpha2_VenafiNGTS_To_certmanager_VenafiNGTS(in *VenafiNGTS, o
 	out.URL = in.URL
 	out.TokenEndpoint = in.TokenEndpoint
 	out.TSGID = in.TSGID
+	out.WorkspaceID = in.WorkspaceID
 	if err := metav1.Convert_v1_LocalObjectReference_To_meta_LocalObjectReference(&in.CredentialsRef, &out.CredentialsRef, s); err != nil {
 		return err
 	}
@@ -1936,6 +1937,7 @@ func autoConvert_certmanager_VenafiNGTS_To_v1alpha2_VenafiNGTS(in *certmanager.V
 	out.URL = in.URL
 	out.TokenEndpoint = in.TokenEndpoint
 	out.TSGID = in.TSGID
+	out.WorkspaceID = in.WorkspaceID
 	if err := metav1.Convert_meta_LocalObjectReference_To_v1_LocalObjectReference(&in.CredentialsRef, &out.CredentialsRef, s); err != nil {
 		return err
 	}
