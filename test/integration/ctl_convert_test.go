@@ -32,6 +32,7 @@ const (
 	testdataResource3                        = "./testdata/convert/input/resource3.yaml"
 	testdataResourceWithOrganizationV1alpha2 = "./testdata/convert/input/resource_with_organization_v1alpha2.yaml"
 	testdataResourcesAsListV1alpha2          = "./testdata/convert/input/resources_as_list_v1alpha2.yaml"
+	testdataResourcesWithV1_22Fields         = "./testdata/convert/input/resources_with_v1_22_fields.yaml"
 
 	testdataNoOutputError                    = "./testdata/convert/output/no_output_error.yaml"
 	testdataResource1V1                      = "./testdata/convert/output/resource1_v1.yaml"
@@ -47,6 +48,9 @@ const (
 	testdataResourcesOutAsListV1alpha3       = "./testdata/convert/output/resources_as_list_v1alpha3.yaml"
 	testdataResourcesOutAsListV1beta1        = "./testdata/convert/output/resources_as_list_v1beta1.yaml"
 	testdataResourcesOutAsListV1             = "./testdata/convert/output/resources_as_list_v1.yaml"
+	testdataResourcesWithV1_22FieldsV1       = "./testdata/convert/output/resources_with_v1_22_fields_v1.yaml"
+	testdataResourcesWithV1_22FieldsV1alpha2 = "./testdata/convert/output/resources_with_v1_22_fields_v1alpha2.yaml"
+	testdataResourcesWithV1_22FieldsV1beta1  = "./testdata/convert/output/resources_with_v1_22_fields_v1beta1.yaml"
 
 	targetv1alpha2 = "cert-manager.io/v1alpha2"
 	targetv1alpha3 = "cert-manager.io/v1alpha3"
@@ -139,6 +143,20 @@ func TestCtlConvert(t *testing.T) {
 			input:         testdataResourcesAsListV1alpha2,
 			targetVersion: targetv1,
 			expOutputFile: testdataResourcesOutAsListV1,
+		},
+		"fields added in cert-manager v1.22 should be kept when converting to v1": {
+			input:         testdataResourcesWithV1_22Fields,
+			expOutputFile: testdataResourcesWithV1_22FieldsV1,
+		},
+		"fields added in cert-manager v1.22 should be kept when converting to v1beta1": {
+			input:         testdataResourcesWithV1_22Fields,
+			targetVersion: targetv1beta1,
+			expOutputFile: testdataResourcesWithV1_22FieldsV1beta1,
+		},
+		"fields added in cert-manager v1.22 should be kept when converting to v1alpha2": {
+			input:         testdataResourcesWithV1_22Fields,
+			targetVersion: targetv1alpha2,
+			expOutputFile: testdataResourcesWithV1_22FieldsV1alpha2,
 		},
 	}
 

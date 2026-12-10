@@ -108,6 +108,10 @@ type ACMEIssuer struct {
 	// Supported profiles are listed by the server's ACME directory URL.
 	// +optional
 	Profile string `json:"profile,omitempty"`
+
+	// RenewalInformationSource allows fetching ACME Renewal Information from the ACME CA
+	// server. Default is `ARI`.
+	RenewalInformationSource ACMERenewalInformationSource
 }
 
 // ACMEExternalAccountBinding is a reference to a CA external account of the ACME
@@ -369,6 +373,15 @@ type ACMEChallengeSolverDNS01 struct {
 	// CNAMEStrategy configures how the DNS01 provider should handle CNAME
 	// records when found in DNS zones.
 	CNAMEStrategy CNAMEStrategy
+
+	// Nameservers defines a list of DNS nameservers to use for DNS01 propagation
+	// checks. Each entry must be in the format `<host>:<port>` for plain DNS,
+	// where host may be an IP address or hostname, or
+	// `https://<DoH RFC 8484 server address>` for DNS over HTTPS. If not set,
+	// the controller's configured global DNS01 recursive nameservers are used.
+	// When specified, this overrides the global nameservers for this solver
+	// only, and disables the authoritative nameserver check.
+	Nameservers []string
 
 	// Use the Akamai DNS zone management API to manage DNS01 challenge records.
 	Akamai *ACMEIssuerDNS01ProviderAkamai
@@ -735,3 +748,14 @@ type ACMEIssuerStatus struct {
 	// associated with the Issuer
 	LastPrivateKeyHash string
 }
+
+// ACMERenewalInformationSource determines whether to fetch ACME Renewal Information
+// from the ACME CA server.
+// This field is used in conjunction with the `ACMEUseARI` feature gate i.e. if the feature gate is
+// disabled then ARI Information won't be fetched.
+type ACMERenewalInformationSource string
+
+const (
+	ACMERenewalInformationSourceARI  ACMERenewalInformationSource = "ARI"
+	ACMERenewalInformationSourceNone ACMERenewalInformationSource = "None"
+)
