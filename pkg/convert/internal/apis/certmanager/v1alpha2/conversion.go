@@ -89,6 +89,8 @@ func Convert_certmanager_CertificateSpec_To_v1alpha2_CertificateSpec(in *certman
 			out.KeyAlgorithm = RSAKeyAlgorithm
 		case certmanager.Ed25519KeyAlgorithm:
 			out.KeyAlgorithm = KeyAlgorithm(certmanager.Ed25519KeyAlgorithm) // This value was not present in v1alpha2
+		case certmanager.MLDSAKeyAlgorithm:
+			out.KeyAlgorithm = KeyAlgorithm(certmanager.MLDSAKeyAlgorithm) // This value was not present in v1alpha2
 		default:
 			out.KeyAlgorithm = KeyAlgorithm(in.PrivateKey.Algorithm)
 		}
