@@ -17,8 +17,17 @@ limitations under the License.
 package certificaterequest
 
 import (
+	"crypto/mldsa"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
 	"os"
 	"testing"
+
+	"github.com/cert-manager/cert-manager/pkg/client/clientset/versioned/fake"
+	"github.com/cert-manager/cert-manager/pkg/util/pki"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/cli-runtime/pkg/genericclioptions"
 
 	"github.com/cert-manager/cmctl/v2/pkg/factory"
 )
@@ -239,6 +248,137 @@ spec:
 			} else if test.expErr {
 				// got no error
 				t.Errorf("expected but got no error when creating CR")
+			}
+		})
+	}
+}
+
+// TestRunMLDSA runs the command end to end, with a fake clientset, for
+// Certificates that ask for ML-DSA private keys.
+func TestRunMLDSA(t *testing.T) {
+	const (
+		crName = "testcr-mldsa"
+		ns     = "testns-1"
+	)
+
+	tests := map[string]struct {
+		sizeLine      string
+		expParameters mldsa.Parameters
+	}{
+		"size not set defaults to ML-DSA-44": {
+			expParameters: mldsa.MLDSA44(),
+		},
+		"size 65 selects ML-DSA-65": {
+			sizeLine:      "    size: 65\n",
+			expParameters: mldsa.MLDSA65(),
+		},
+		"size 87 selects ML-DSA-87": {
+			sizeLine:      "    size: 87\n",
+			expParameters: mldsa.MLDSA87(),
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+
+			manifest := fmt.Sprintf(`apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: testcert-mldsa
+  namespace: %s
+spec:
+  commonName: example.com
+  dnsNames:
+  - example.com
+  secretName: example-com-tls
+  privateKey:
+    algorithm: MLDSA
+%s  issuerRef:
+    name: ca-issuer
+    kind: Issuer
+    group: cert-manager.io
+`, ns, test.sizeLine)
+			if err := os.WriteFile("testfile.yaml", []byte(manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			cmClient := fake.NewClientset()
+			streams, _, _, _ := genericclioptions.NewTestIOStreams()
+			opts := &Options{
+				InputFilename: "testfile.yaml",
+				IOStreams:     streams,
+				Factory: &factory.Factory{
+					Namespace: ns,
+					CMClient:  cmClient,
+				},
+			}
+
+			if err := opts.Validate([]string{crName}); err != nil {
+				t.Fatal(err)
+			}
+			if err := opts.Run(t.Context(), []string{crName}); err != nil {
+				t.Fatalf("unexpected error creating the CertificateRequest: %v", err)
+			}
+
+			// The private key is written to <name>.key as a PKCS#8 ML-DSA key.
+			keyPEM, err := os.ReadFile(crName + ".key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if block, _ := pem.Decode(keyPEM); block == nil || block.Type != "PRIVATE KEY" {
+				t.Errorf("expected a PKCS#8 \"PRIVATE KEY\" PEM block, got %q", keyPEM)
+			}
+			signer, err := pki.DecodePrivateKeyBytes(keyPEM)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, ok := signer.(*mldsa.PrivateKey)
+			if !ok {
+				t.Fatalf("expected an ML-DSA private key, got %T", signer)
+			}
+			if key.PublicKey().Parameters() != test.expParameters {
+				t.Errorf("unexpected key parameters, exp=%v got=%v", test.expParameters, key.PublicKey().Parameters())
+			}
+
+			cr, err := cmClient.CertmanagerV1().CertificateRequests(ns).Get(t.Context(), crName, metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// The usages are left unset for the issuer to default, as for
+			// other key algorithms.
+			if len(cr.Spec.Usages) != 0 {
+				t.Errorf("expected no usages on the CertificateRequest, got %v", cr.Spec.Usages)
+			}
+
+			block, _ := pem.Decode(cr.Spec.Request)
+			if block == nil {
+				t.Fatal("failed to decode the CSR PEM")
+			}
+			csr, err := x509.ParseCertificateRequest(block.Bytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := csr.CheckSignature(); err != nil {
+				t.Errorf("invalid CSR signature: %v", err)
+			}
+			pub, ok := csr.PublicKey.(*mldsa.PublicKey)
+			if !ok {
+				t.Fatalf("expected an ML-DSA public key in the CSR, got %T", csr.PublicKey)
+			}
+			if !pub.Equal(key.PublicKey()) {
+				t.Error("the CSR public key does not match the private key written to file")
+			}
+
+			// The CSR encodes digital signature alone, because RFC 9881
+			// forbids key encipherment for ML-DSA keys.
+			template, err := pki.CertificateTemplateFromCSR(csr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if template.KeyUsage != x509.KeyUsageDigitalSignature {
+				t.Errorf("unexpected key usage encoded in the CSR, exp=%v got=%v", x509.KeyUsageDigitalSignature, template.KeyUsage)
 			}
 		})
 	}

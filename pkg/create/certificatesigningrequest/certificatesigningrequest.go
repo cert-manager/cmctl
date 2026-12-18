@@ -344,7 +344,15 @@ func buildCertificateSigningRequest(crt *cmapi.Certificate, pk []byte, crName, s
 		return nil, err
 	}
 
-	ku, eku, err := pki.KeyUsagesForCertificateOrCertificateRequest(crt.Spec.Usages, crt.Spec.IsCA)
+	// Use the default usages for the key algorithm, as pki.GenerateCSR does
+	// for the usages it encodes in the CSR: ECDSA, Ed25519 and ML-DSA keys
+	// default to digital signature alone.
+	pubKeyAlgo, _, err := pki.SignatureAlgorithm(crt)
+	if err != nil {
+		return nil, err
+	}
+
+	ku, eku, err := pki.KeyUsagesForPublicKeyAlgorithm(crt.Spec.Usages, crt.Spec.IsCA, pubKeyAlgo)
 	if err != nil {
 		return nil, err
 	}

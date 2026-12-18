@@ -17,7 +17,14 @@ limitations under the License.
 package certificatesigningrequest
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"slices"
 	"testing"
+
+	cmapi "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	"github.com/cert-manager/cert-manager/pkg/util/pki"
+	certificatesv1 "k8s.io/api/certificates/v1"
 )
 
 func Test_Validate(t *testing.T) {
@@ -95,6 +102,83 @@ func Test_Validate(t *testing.T) {
 			} else if test.expErr {
 				// got no error
 				t.Errorf("expected but got no error validating args and flags")
+			}
+		})
+	}
+}
+
+func Test_buildCertificateSigningRequest(t *testing.T) {
+	tests := map[string]struct {
+		privateKey *cmapi.CertificatePrivateKey
+		usages     []cmapi.KeyUsage
+		isCA       bool
+
+		expUsages []certificatesv1.KeyUsage
+	}{
+		"RSA key without usages gets digital signature and key encipherment": {
+			privateKey: &cmapi.CertificatePrivateKey{Algorithm: cmapi.RSAKeyAlgorithm},
+			expUsages:  []certificatesv1.KeyUsage{certificatesv1.UsageDigitalSignature, certificatesv1.UsageKeyEncipherment},
+		},
+		"ECDSA key without usages gets digital signature alone": {
+			privateKey: &cmapi.CertificatePrivateKey{Algorithm: cmapi.ECDSAKeyAlgorithm},
+			expUsages:  []certificatesv1.KeyUsage{certificatesv1.UsageDigitalSignature},
+		},
+		"ML-DSA key without usages gets digital signature alone": {
+			privateKey: &cmapi.CertificatePrivateKey{Algorithm: cmapi.MLDSAKeyAlgorithm},
+			expUsages:  []certificatesv1.KeyUsage{certificatesv1.UsageDigitalSignature},
+		},
+		"ML-DSA CA key without usages gets cert sign and digital signature": {
+			privateKey: &cmapi.CertificatePrivateKey{Algorithm: cmapi.MLDSAKeyAlgorithm, Size: 65},
+			isCA:       true,
+			expUsages:  []certificatesv1.KeyUsage{certificatesv1.UsageDigitalSignature, certificatesv1.UsageCertSign},
+		},
+		"ML-DSA key with explicit usages keeps them": {
+			privateKey: &cmapi.CertificatePrivateKey{Algorithm: cmapi.MLDSAKeyAlgorithm},
+			usages:     []cmapi.KeyUsage{cmapi.UsageDigitalSignature, cmapi.UsageServerAuth},
+			expUsages:  []certificatesv1.KeyUsage{certificatesv1.UsageDigitalSignature, certificatesv1.UsageServerAuth},
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			crt := &cmapi.Certificate{
+				Spec: cmapi.CertificateSpec{
+					CommonName: "example.com",
+					DNSNames:   []string{"example.com"},
+					PrivateKey: test.privateKey,
+					Usages:     test.usages,
+					IsCA:       test.isCA,
+				},
+			}
+
+			signer, err := pki.GeneratePrivateKeyForCertificate(crt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keyPEM, err := pki.EncodePrivateKey(signer, crt.Spec.PrivateKey.Encoding)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			csr, err := buildCertificateSigningRequest(crt, keyPEM, "test-csr", "issuers.cert-manager.io/default.test-issuer")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.Equal(csr.Spec.Usages, test.expUsages) {
+				t.Errorf("unexpected usages, exp=%v got=%v", test.expUsages, csr.Spec.Usages)
+			}
+
+			block, _ := pem.Decode(csr.Spec.Request)
+			if block == nil {
+				t.Fatal("failed to decode the CSR PEM")
+			}
+			req, err := x509.ParseCertificateRequest(block.Bytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := req.CheckSignature(); err != nil {
+				t.Errorf("invalid CSR signature: %v", err)
 			}
 		})
 	}
