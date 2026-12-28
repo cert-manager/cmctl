@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apiextensionsv1beta1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1beta1"
@@ -61,6 +62,10 @@ type VersionChecker struct {
 // New returns a cert-manager version checker. Prefer New over NewFromClient
 // since New will ensure the scheme is configured correctly.
 func New(restcfg *rest.Config, scheme *runtime.Scheme) (*VersionChecker, error) {
+	if err := admissionregistrationv1.AddToScheme(scheme); err != nil {
+		return nil, err
+	}
+
 	if err := corev1.AddToScheme(scheme); err != nil {
 		return nil, err
 	}
@@ -97,9 +102,10 @@ func NewFromClient(cl client.Client) *VersionChecker {
 
 // Version determines the installed cert-manager version. First, we look for
 // the "certificates.cert-manager.io" CRD and try to extract the version from that
-// resource's labels. Then, if it uses a webhook, that webhook service resource's
-// labels are checked for a label. Lastly the pods linked to the webhook its labels
-// are checked and the image tag is used to determine the version.
+// resource's labels. Then, if the CRD or a cert-manager webhook configuration
+// references a webhook service, that webhook service resource's labels are
+// checked for a version label. Lastly the pods linked to the webhook service have
+// their labels checked and the image tag is used to determine the version.
 // If no "certificates.cert-manager.io" CRD is found, the older
 // "certificates.certmanager.k8s.io" CRD is tried too.
 func (o *VersionChecker) Version(ctx context.Context) (*Version, error) {
