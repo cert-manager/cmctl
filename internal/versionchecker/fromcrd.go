@@ -66,7 +66,7 @@ func (o *VersionChecker) extractVersionFromCrdv1(ctx context.Context, crd *apiex
 		(crd.Spec.Conversion.Webhook == nil) ||
 		(crd.Spec.Conversion.Webhook.ClientConfig == nil) ||
 		(crd.Spec.Conversion.Webhook.ClientConfig.Service == nil) {
-		return nil
+		return o.extractVersionFromWebhookConfigurations(ctx)
 	}
 
 	return o.extractVersionFromService(
